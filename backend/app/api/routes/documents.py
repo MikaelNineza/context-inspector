@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 router = APIRouter(
     prefix="/documents",
-    tags=["documentS"],
+    tags=["documents"],
 )
 
 def find_by_hash(db: SessionDep, content_hash: str) -> Document | None:
@@ -61,4 +61,25 @@ def upload_document(file: UploadFile, db: SessionDep, response: Response):
     db.refresh(document)
     return document
 
+@router.get("", response_model=list[DocumentRead])
+def get_documents(db: SessionDep):
+    return db.scalars(select(Document).order_by(Document.created_at.desc())).all()
 
+@router.get("/{document_id}", response_model=DocumentRead)
+def get_document(document_id: int, db: SessionDep):
+    doc = db.get(Document, document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return doc
+
+@router.delete("/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_document(document_id: int, db: SessionDep):
+    doc = db.get(Document, document_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    db.delete(doc)
+    db.commit()
+    if doc.file_path:
+        (settings.upload_dir / doc.file_path).unlink(missing_ok=True)
+    return
